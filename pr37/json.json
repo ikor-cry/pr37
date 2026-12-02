@@ -1,15 +1,5 @@
 [
   {
-    "Id": 1,
-    "Title": "Meta Quest 3",
-    "Category": "VR",
-    "SerialNumber": "VR-001",
-    "PricePerDay": 1200,
-    "IsRented": false,
-    "Renter": "",
-    "RentalDays": 0
-  },
-  {
     "Id": 2,
     "Title": "PlayStation 5",
     "Category": "Консоли",
@@ -21,11 +11,11 @@
   },
   {
     "Id": 3,
-    "Title": "DJI Mini 4 Pro",
-    "Category": "Дроны",
-    "SerialNumber": "DJ-001",
-    "PricePerDay": 1800,
-    "IsRented": false,
+    "Title": "Canon",
+    "Category": "Фотоаппарат",
+    "SerialNumber": "DF-003",
+    "PricePerDay": 1300,
+    "IsRented": true,
     "Renter": "",
     "RentalDays": 0
   },
@@ -45,7 +35,7 @@
     "Category": "Ноутбуки",
     "SerialNumber": "LN-001",
     "PricePerDay": 1400,
-    "IsRented": true,
+    "IsRented": false,
     "Renter": "Мария Козлова",
     "RentalDays": 7
   },
@@ -65,6 +55,16 @@
     "Category": "Камеры",
     "SerialNumber": "GP-001",
     "PricePerDay": 700,
+    "IsRented": false,
+    "Renter": "",
+    "RentalDays": 0
+  },
+  {
+    "Id": 9,
+    "Title": "ASUS",
+    "Category": "Монитор",
+    "SerialNumber": "XB-002",
+    "PricePerDay": 12000,
     "IsRented": false,
     "Renter": "",
     "RentalDays": 0

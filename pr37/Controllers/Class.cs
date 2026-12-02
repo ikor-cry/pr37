@@ -12,223 +12,197 @@ namespace pr37.Controllers
         [HttpGet]
         public IActionResult GetAll()
         {
-            return Ok(eqiStor.Load());
+            var items = eqiStor.Load();
+            return Ok(Api<List<Eqipment>>.Ok(items, "Список оборудования получен"));
         }
 
         // GET /api/equipment/{id}
-        [HttpGet("{id:int}")]
+        [HttpGet("{id}")]
         public IActionResult GetById(int id)
         {
             var items = eqiStor.Load();
             var item = items.FirstOrDefault(x => x.Id == id);
-            if (item == null)
-                return NotFound("Устройство не найдено");
 
-            return Ok(item);
+            if (item == null)
+                return NotFound(Api<Eqipment>.Fail("Оборудование не найдено"));
+
+            return Ok(Api<Eqipment>.Ok(item, "Оборудование найдено"));
         }
 
-        // GET /api/equipment/available
+        // Свободное оборудование
         [HttpGet("available")]
         public IActionResult GetAvailable()
         {
             var items = eqiStor.Load();
-            return Ok(items.Where(x => !x.IsRented).ToList());
+            var result = items.Where(x => !x.IsRented).ToList();
+            return Ok(Api<List<Eqipment>>.Ok(result, "Список свободного оборудования"));
         }
 
-        // GET /api/equipment/rented
+        // Арендованное оборудование
         [HttpGet("rented")]
         public IActionResult GetRented()
         {
             var items = eqiStor.Load();
-            return Ok(items.Where(x => x.IsRented).ToList());
+            var result = items.Where(x => x.IsRented).ToList();
+            return Ok(Api<List<Eqipment>>.Ok(result, "Список арендованного оборудования"));
         }
 
-        // GET /api/equipment/search?category=VR
+        // Поиск по названию
         [HttpGet("search")]
-        public IActionResult Search([FromQuery] string? category)
+        public IActionResult Search(string? name)
         {
             var items = eqiStor.Load();
-            if (string.IsNullOrWhiteSpace(category))
-                return Ok(items);
-
-            var result = items
-                .Where(x => x.Category.Equals(category, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            return Ok(result);
-        }
-
-        // GET /api/equipment/filter?maxPrice=1000
-        [HttpGet("filter")]
-        public IActionResult Filter([FromQuery] decimal maxPrice)
-        {
-            var items = eqiStor.Load();
-            var result = items
-                .Where(x => !x.IsRented && x.PricePerDay <= maxPrice)
-                .ToList();
-            return Ok(result);
-        }
-
-        // POST /api/equipment
-        [HttpPost]
-        public IActionResult Create([FromBody] Eqipment item)
-        {
-            if (string.IsNullOrWhiteSpace(item.Title) ||
-                string.IsNullOrWhiteSpace(item.Category) ||
-                string.IsNullOrWhiteSpace(item.SerialNumber) ||
-                item.PricePerDay <= 0)
+            if (!string.IsNullOrEmpty(name))
             {
-                return BadRequest("Заполните название, категорию, серийный номер и укажите цену больше 0.");
+                items = items.Where(x => x.Title.ToLower().Contains(name.ToLower())).ToList();
             }
+            return Ok(Api<List<Eqipment>>.Ok(items, "Поиск выполнен"));
+        }
+
+        // Фильтрация
+        [HttpGet("filter")]
+        public IActionResult Filter(string? category, decimal? maxPrice)
+        {
+            var items = eqiStor.Load();
+
+            if (!string.IsNullOrEmpty(category))
+                items = items.Where(x => x.Category.ToLower() == category.ToLower()).ToList();
+
+            if (maxPrice != null)
+                items = items.Where(x => x.PricePerDay <= maxPrice).ToList();
+
+            return Ok(Api<List<Eqipment>>.Ok(items, "Фильтрация выполнена"));
+        }
+
+        // Добавление нового устройства
+        [HttpPost]
+        public IActionResult Create(Eqipment item)
+        {
+            if (string.IsNullOrWhiteSpace(item.Title) || string.IsNullOrWhiteSpace(item.SerialNumber))
+                return BadRequest(Api<Eqipment>.Fail("Заполните название и серийный номер"));
+
+            if (item.PricePerDay <= 0)
+                return BadRequest(Api<Eqipment>.Fail("Цена должна быть больше 0"));
 
             var items = eqiStor.Load();
 
-            if (items.Any(x => x.SerialNumber.Equals(item.SerialNumber, StringComparison.OrdinalIgnoreCase)))
-                return Conflict("Устройство с таким серийным номером уже существует.");
+            if (items.Any(x => x.SerialNumber == item.SerialNumber))
+                return Conflict(Api<Eqipment>.Fail("Такой серийный номер уже есть"));
 
-            item.Id = items.Count == 0 ? 1 : items.Max(x => x.Id) + 1;
+            item.Id = items.Count > 0 ? items.Max(x => x.Id) + 1 : 1;
             item.IsRented = false;
-            item.Renter = "";
-            item.RentalDays = 0;
 
             items.Add(item);
             eqiStor.Save(items);
 
-            return Created($"/api/equipment/{item.Id}", item);
+            return Created($"/api/equipment/{item.Id}",
+                Api<Eqipment>.Ok(item, "Оборудование добавлено"));
         }
 
-        // PUT /api/equipment/{id}
-        [HttpPut("{id:int}")]
-        public IActionResult Update(int id, [FromBody] Eqipment updated)
+        // Редактирование устройства
+        [HttpPut("{id}")]
+        public IActionResult Update(int id, Eqipment updatedItem)
         {
+            if (updatedItem.PricePerDay <= 0)
+                return BadRequest(Api<Eqipment>.Fail("Цена должна быть больше 0"));
+
             var items = eqiStor.Load();
             var item = items.FirstOrDefault(x => x.Id == id);
 
             if (item == null)
-                return NotFound("Устройство не найдено.");
+                return NotFound(Api<Eqipment>.Fail("Оборудование не найдено"));
 
             if (item.IsRented)
-                return Conflict("Нельзя редактировать устройство, которое находится в аренде.");
+                return Conflict(Api<Eqipment>.Fail("Нельзя менять арендованное устройство"));
 
-            if (string.IsNullOrWhiteSpace(updated.Title) ||
-                string.IsNullOrWhiteSpace(updated.Category) ||
-                string.IsNullOrWhiteSpace(updated.SerialNumber) ||
-                updated.PricePerDay <= 0)
-            {
-                return BadRequest("Некорректные данные устройства.");
-            }
+            if (items.Any(x => x.Id != id && x.SerialNumber == updatedItem.SerialNumber))
+                return Conflict(Api<Eqipment>.Fail("Такой серийный номер уже занят"));
 
-            if (items.Any(x => x.Id != id && x.SerialNumber.Equals(updated.SerialNumber, StringComparison.OrdinalIgnoreCase)))
-                return Conflict("Серийный номер уже используется другим устройством.");
-
-            item.Title = updated.Title;
-            item.Category = updated.Category;
-            item.SerialNumber = updated.SerialNumber;
-            item.PricePerDay = updated.PricePerDay;
+            item.Title = updatedItem.Title;
+            item.Category = updatedItem.Category;
+            item.SerialNumber = updatedItem.SerialNumber;
+            item.PricePerDay = updatedItem.PricePerDay;
 
             eqiStor.Save(items);
-            return Ok(item);
+
+            return Ok(Api<Eqipment>.Ok(item, "Данные обновлены"));
         }
 
-        // DELETE /api/equipment/{id}
-        [HttpDelete("{id:int}")]
+        // Удаление
+        [HttpDelete("{id}")]
         public IActionResult Delete(int id)
         {
             var items = eqiStor.Load();
             var item = items.FirstOrDefault(x => x.Id == id);
 
             if (item == null)
-                return NotFound("Устройство не найдено.");
+                return NotFound(Api<object>.Fail("Оборудование не найдено"));
 
             if (item.IsRented)
-                return Conflict("Нельзя удалить устройство, которое сейчас выдано арендатору.");
+                return Conflict(Api<object>.Fail("Нельзя удалить оборудование в аренде"));
 
             items.Remove(item);
             eqiStor.Save(items);
 
-            return NoContent();
+            return Ok(new Api<object>
+            {
+                Success = true,
+                Message = "Оборудование удалено",
+                Data = null
+            });
         }
 
-        // POST /api/equipment/{id}/rent
-        [HttpPost("{id:int}/rent")]
-        public IActionResult Rent(int id, [FromBody] RentRequest request)
+        // Выдача в аренду
+        [HttpPost("{id}/rent")]
+        public IActionResult Rent(int id, int days = 1)
         {
+            if (days <= 0)
+                return BadRequest(Api<object>.Fail("Количество дней должно быть больше 0"));
+
             var items = eqiStor.Load();
             var item = items.FirstOrDefault(x => x.Id == id);
 
             if (item == null)
-                return NotFound("Устройство не найдено.");
+                return NotFound(Api<object>.Fail("Оборудование не найдено"));
 
             if (item.IsRented)
-                return Conflict("Устройство уже выдано в аренду.");
-
-            if (string.IsNullOrWhiteSpace(request.Renter) || request.Days < 1 || request.Days > 30)
-                return BadRequest("Укажите ФИО арендатора и срок аренды от 1 до 30 дней.");
+                return Conflict(Api<object>.Fail("Оборудование уже в аренде"));
 
             item.IsRented = true;
-            item.Renter = request.Renter;
-            item.RentalDays = request.Days;
-
             eqiStor.Save(items);
 
-            return Ok(new
+            var rentData = new
             {
-                Title = item.Title,
-                Renter = item.Renter,
-                Days = item.RentalDays,
-                TotalCost = item.PricePerDay * item.RentalDays
-            });
+                Id = item.Id,
+                Name = item.Title,
+                Days = days,
+                TotalPrice = item.PricePerDay * days
+            };
+
+            return Ok(Api<object>.Ok(rentData, "Оборудование выдано"));
         }
 
-        // POST /api/equipment/{id}/return
-        [HttpPost("{id:int}/return")]
+        // Возврат из аренды
+        [HttpPost("{id}/return")]
         public IActionResult Return(int id)
         {
             var items = eqiStor.Load();
             var item = items.FirstOrDefault(x => x.Id == id);
 
             if (item == null)
-                return NotFound("Устройство не найдено.");
+                return NotFound(Api<object>.Fail("Оборудование не найдено"));
 
             if (!item.IsRented)
-                return Conflict("Устройство уже находится на складе (не в аренде).");
+                return Conflict(Api<object>.Fail("Оборудование не было в аренде"));
 
             item.IsRented = false;
-            item.Renter = "";
-            item.RentalDays = 0;
-
             eqiStor.Save(items);
 
-            return Ok(new { Message = $"Устройство '{item.Title}' успешно возвращено." });
-        }
-
-        // GET /api/equipment/statistics (Дополнительное задание)
-        [HttpGet("statistics")]
-        public IActionResult GetStatistics()
-        {
-            var items = eqiStor.Load();
-
-            int totalCount = items.Count;
-            int availableCount = items.Count(x => !x.IsRented);
-            int rentedCount = items.Count(x => x.IsRented);
-            decimal averagePrice = totalCount == 0 ? 0 : Math.Round(items.Average(x => x.PricePerDay), 2);
-
-            string? mostExpensiveAvailable = items
-                .Where(x => !x.IsRented)
-                .OrderByDescending(x => x.PricePerDay)
-                .FirstOrDefault()?.Title;
-
-            decimal totalCurrentRentalsCost = items
-                .Where(x => x.IsRented)
-                .Sum(x => x.PricePerDay * x.RentalDays);
-
-            return Ok(new
+            return Ok(new Api<object>
             {
-                TotalCount = totalCount,
-                AvailableCount = availableCount,
-                RentedCount = rentedCount,
-                AveragePricePerDay = averagePrice,
-                MostExpensiveAvailableDevice = mostExpensiveAvailable,
-                TotalCurrentRentalsCost = totalCurrentRentalsCost
+                Success = true,
+                Message = "Оборудование возвращено",
+                Data = null
             });
         }
     }
